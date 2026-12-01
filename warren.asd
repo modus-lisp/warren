@@ -21,4 +21,16 @@ any VNC client, and single-click navigation builds cascading directory columns."
      (:file "fs")      ; directory listing + column model
      (:file "icons")   ; folder / file / chevron gesso glyphs
      (:file "view")    ; layout, drawing, hit-testing
-     (:file "app")))))  ; glass-app struct, input callbacks, pump loop, run
+     (:file "app")     ; glass-app struct, input callbacks, pump loop, run
+     (:file "cli"))))  ; the warren command (bin/warren): MAIN returns an exit code
+  :in-order-to ((test-op (test-op "warren/test"))))
+
+(asdf:defsystem :warren/test
+  :depends-on ("warren" #+unix "sb-posix")
+  :components ((:module "inspect"
+                :serial t
+                :components ((:file "fs-gate")     ; LIST-DIR's order, flags, unreadable dirs
+                             (:file "cli-test")))) ; bin/warren's arguments, in the image
+  ;; Each RUN signals an error on a failure: test-op ignores what PERFORM returns.
+  :perform (test-op (o c) (uiop:symbol-call :warren.fs-gate :run)
+                          (uiop:symbol-call :warren.cli-test :run)))

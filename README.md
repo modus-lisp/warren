@@ -23,7 +23,24 @@ served over VNC — no FFI, no X, no toolkit.
 - **Keyboard** — Up/Down move the selection in the active column, Left focuses the
   parent column, Right/Enter descend into a selected folder.
 
-## Usage
+## Quick start
+
+From a checkout beside its siblings (gesso, glass, scribe, pigment …), as in the
+workspace:
+
+```sh
+bin/warren                       # serve on VNC :5900, rooted at your home directory
+bin/warren --port 5901 --root /  # bin/warren --help for the options
+bin/test                         # the offline tests, in a few seconds
+```
+
+Both are Lisp files that run on `$LISP` (default `sbcl`): `LISP=modus bin/test`.  In a
+running image, `(warren.cli:main '("--help"))` is the same command without a process.
+
+`bin/test` runs `inspect/fs-gate.lisp` (the listing rules, against a tree it builds in
+`/tmp`) and the command's argument handling.
+
+## Usage from Lisp
 
 ```lisp
 (ql:quickload :warren)          ; or (asdf:load-system :warren)
@@ -50,7 +67,8 @@ a column to include them.
 ```
 
 `tests.lisp` runs the model assertions and writes three sample screenshots to
-`shots/`.
+`shots/`.  It walks the workspace's own `reed/src/mp3` checkout, so it is run by hand
+from the workspace rather than by `bin/test`: `$LISP --non-interactive --load tests.lisp`.
 
 `desktop-5903.lisp` used to live here and has moved to `cortez/`. It was never
 part of the library — the author's own launcher, kept alongside warren because it
@@ -79,6 +97,8 @@ one. Its paths are machine-specific; read it, don't run it.
   blitted into the framebuffer, RFB pointer/key callbacks, the pump loop, and the
   single-click select / truncate / append logic. `run` mirrors a standard glass
   driver (make framebuffer → `glass:serve` on one thread → pump loop).
+- `src/cli.lisp` — the `warren` command (`bin/warren`): `main` takes the arguments and
+  returns an exit code.
 
 ## Status & limitations
 
