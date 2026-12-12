@@ -59,6 +59,23 @@ a separate thread and get the app object back immediately.
 Dotfiles are hidden by default; bind `warren:*show-hidden*` to `t` before building
 a column to include them.
 
+### Places: Local and Network
+
+`:root :places` starts from the places instead of one folder, as a Finder's sidebar
+does: a **Local** section and a **Network** section, each place a folder with a name.
+A network place has a `:connect` function, run (on a thread of its own, the column
+saying "Connecting…") when it is chosen, that makes its folder listable — mounting a
+file share there, say — and from then on it is browsed like any folder.
+
+```lisp
+(warren:add-place :local "Data" #p"/")
+(warren:add-place :network "Pi" #p"/Volumes/Pi/"
+                  :connect (lambda () (mount-the-share-at "/Volumes/Pi")))
+(warren:run :root :places)
+```
+
+With no places added, the root lists this machine's `/` and the home folder.
+
 ### Headless rendering
 
 ```lisp
