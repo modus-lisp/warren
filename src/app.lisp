@@ -114,29 +114,44 @@
                    (remhash path (app-preview-inflight app)))))))
           :name "warren-preview"))))))
 
+(defun %connect-place (entry)
+  "Run ENTRY's CONNECT and list its folder: (values NIL ENTRIES READABLE), or (values WHY)."
+  (let ((err (handler-case (progn (funcall (entry-connect entry)) nil)
+               (error (e) (or (ignore-errors (princ-to-string e)) "error")))))
+    (if err
+        (values err)
+        (multiple-value-bind (entries readable) (list-dir (entry-path entry))
+          (values nil entries readable)))))
+
+(defun %fill-connected (col err entries readable)
+  (setf (column-pending col) nil)
+  (if err
+      (setf (column-readable col) nil
+            (column-note col) (format nil "Could not connect: ~a" err))
+      (setf (column-entries col) entries
+            (column-readable col) readable
+            (column-note col) nil)))
+
 (defun start-connect (app entry)
   "The column for a place that has to be connected to first: it says \"Connecting…\" while
    a worker runs the place's CONNECT, OFF the lock (a server that does not answer must not
    hold the window, nor the host polling it), then lists the folder -- or says why not.  The
-   worker fills in only this column, and only while it is still shown."
+   worker fills in only this column, and only while it is still shown.  Where no thread can
+   be made, it connects here and now: the window waits, and it works."
   (let ((col (make-column :kind :dir :path (entry-path entry) :note "Connecting…" :pending entry)))
-    (sb-thread:make-thread
-     (lambda ()
-       (let* ((err (handler-case (progn (funcall (entry-connect entry)) nil)
-                     (error (e) (or (ignore-errors (princ-to-string e)) "error"))))
-              (listed (unless err (multiple-value-list (list-dir (entry-path entry))))))
-         (ignore-errors
-          (sb-thread:with-mutex ((app-lock app))
-            (when (and (member col (app-columns app)) (eq (column-pending col) entry))
-              (setf (column-pending col) nil)
-              (if err
-                  (setf (column-readable col) nil
-                        (column-note col) (format nil "Could not connect: ~a" err))
-                  (setf (column-entries col) (first listed)
-                        (column-readable col) (second listed)
-                        (column-note col) nil))
-              (setf (app-dirty app) t))))))
-     :name "warren-connect")
+    (handler-case
+        (sb-thread:make-thread
+         (lambda ()
+           (multiple-value-bind (err entries readable) (%connect-place entry)
+             (ignore-errors
+              (sb-thread:with-mutex ((app-lock app))
+                (when (and (member col (app-columns app)) (eq (column-pending col) entry))
+                  (%fill-connected col err entries readable)
+                  (setf (app-dirty app) t))))))
+         :name "warren-connect")
+      (error ()
+        (multiple-value-bind (err entries readable) (%connect-place entry)
+          (%fill-connected col err entries readable))))
     col))
 
 (defun select-in-column (app col-index row-index)
