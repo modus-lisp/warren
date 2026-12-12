@@ -303,11 +303,12 @@
 (defun desktop-surface (fb &key root)
   "Build a warren file browser rendering into the PROVIDED framebuffer FB (its size
    is the window's content size) rooted at ROOT (default: the home directory), and
-   return (values ON-KEY ON-POINTER DIRTY-P) — the glass WM surface contract:
+   return (values ON-KEY ON-POINTER DIRTY-P NIL NIL RESIZE-FN) — the glass WM app contract:
 
      ON-KEY     (down keysym) -> ()    forward an RFB key event
      ON-POINTER (mask x y)    -> ()    forward an RFB pointer event (window-local x,y)
      DIRTY-P    ()            -> bool   repaint into FB if dirtied; T iff pixels changed
+     RESIZE-FN  (w h)         -> ()    the window was resized: FB and the view take W x H
 
    The host decorates + composites FB, forwards input to the first two, and polls the
    third each frame.  Nothing here owns a server or a thread, so ANY glass compositor
@@ -319,7 +320,22 @@
     (values
      (lambda (down keysym) (on-key app down keysym))
      (lambda (mask x y)    (on-pointer app mask x y))
-     (lambda ()            (surface-take-dirty app)))))
+     (lambda ()            (surface-take-dirty app))
+     nil                                       ; COPY-P: no scroll hint
+     nil                                       ; CLOSE-FN: nothing to stop
+     (lambda (w h)         (surface-resize app w h)))))
+
+(defun surface-resize (app w h)
+  "The host made the window W x H: its framebuffer and the canvas take the new size, the
+   columns stay where they were (scrolled back if they now fit), and the next DIRTY-P repaints."
+  (sb-thread:with-mutex ((app-lock app))
+    (let ((w (max 1 w)) (h (max 1 h)))
+      (glass:fb-resize (app-fb app) w h (apply #'glass:rgb +window-bg+))
+      (setf (app-ctx app) (gesso:make-context w h :background +window-bg+)
+            (app-vw app) w
+            (app-vh app) h
+            (app-dirty app) t)
+      (clamp-hscroll app))))
 
 (defun run (&key (port 5900) root (width 1000) (height 640) max-iterations background)
   "Open a Finder-style column file browser rooted at ROOT (default: the home
