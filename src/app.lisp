@@ -114,6 +114,31 @@
                    (remhash path (app-preview-inflight app)))))))
           :name "warren-preview"))))))
 
+(defun start-connect (app entry)
+  "The column for a place that has to be connected to first: it says \"Connecting…\" while
+   a worker runs the place's CONNECT, OFF the lock (a server that does not answer must not
+   hold the window, nor the host polling it), then lists the folder -- or says why not.  The
+   worker fills in only this column, and only while it is still shown."
+  (let ((col (make-column :kind :dir :path (entry-path entry) :note "Connecting…" :pending entry)))
+    (sb-thread:make-thread
+     (lambda ()
+       (let* ((err (handler-case (progn (funcall (entry-connect entry)) nil)
+                     (error (e) (or (ignore-errors (princ-to-string e)) "error"))))
+              (listed (unless err (multiple-value-list (list-dir (entry-path entry))))))
+         (ignore-errors
+          (sb-thread:with-mutex ((app-lock app))
+            (when (and (member col (app-columns app)) (eq (column-pending col) entry))
+              (setf (column-pending col) nil)
+              (if err
+                  (setf (column-readable col) nil
+                        (column-note col) (format nil "Could not connect: ~a" err))
+                  (setf (column-entries col) (first listed)
+                        (column-readable col) (second listed)
+                        (column-note col) nil))
+              (setf (app-dirty app) t))))))
+     :name "warren-connect")
+    col))
+
 (defun select-in-column (app col-index row-index)
   "Select ROW-INDEX in column COL-INDEX: set the selection, discard every column to
    the right, then append the child column — the directory's contents if the row is
@@ -125,12 +150,13 @@
       (let ((entries (column-entries col)))
         (when (and (>= row-index 0) (< row-index (length entries)))
           (let ((entry (nth row-index entries)))
+            (unless (entry-selectable-p entry) (return-from select-in-column nil))
             (setf (column-sel col) row-index)
             ;; drop everything to the right of this column
             (let* ((kept (subseq columns 0 (1+ col-index)))
-                   (child (if (entry-dir-p entry)
-                              (make-dir-column (entry-path entry))
-                              (make-info-column entry))))
+                   (child (cond ((entry-connect entry) (start-connect app entry))
+                                ((entry-dir-p entry) (make-dir-column (entry-path entry)))
+                                (t (make-info-column entry)))))
               (setf (app-columns app) (nconc kept (list child)))
               ;; an image file kicks an ASYNC decode (never blocks this input path)
               (when (and (eq (column-kind child) :info) (image-file-p entry))
@@ -144,8 +170,16 @@
   (let* ((columns (app-columns app))
          (col (and (< -1 col-index (length columns)) (nth col-index columns))))
     (when (and col (eq (column-kind col) :dir) (column-entries col))
-      (let ((n (length (column-entries col))))
-        (select-in-column app col-index (max 0 (min (1- n) new-row)))))))
+      (let* ((entries (column-entries col))
+             (n (length entries))
+             (from (or (column-sel col) -1))
+             (step (if (< new-row from) -1 1))
+             (row (max 0 (min (1- n) new-row))))
+        ;; a section's caption is not a row to stand on: go on past it, or stay put
+        (loop while (and (< -1 row n) (not (entry-selectable-p (nth row entries))))
+              do (incf row step))
+        (when (< -1 row n)
+          (select-in-column app col-index row))))))
 
 (defun active-index (app)
   (or (active-column-index (app-columns app)) 0))
@@ -261,12 +295,13 @@
 ;;; Construction + public entry points
 ;;; ---------------------------------------------------------------------------
 (defun make-browser (&key root (width 1000) (height 640) background)
-  "Build an app with a gesso canvas + a seeded root column, but no server."
+  "Build an app with a gesso canvas + a seeded root column, but no server.  ROOT :PLACES
+   starts from the places (see ADD-PLACE) instead of one folder."
   (let* ((root (or root (user-homedir-pathname)))
          (bg (or background +window-bg+))
          (ctx (gesso:make-context width height :background bg))
          (app (make-app :ctx ctx :root root :vw width :vh height)))
-    (setf (app-columns app) (list (make-dir-column root)))
+    (setf (app-columns app) (list (if (eq root :places) (make-places-column) (make-dir-column root))))
     app))
 
 (defun render-to-png (app path)
@@ -302,7 +337,8 @@
 
 (defun desktop-surface (fb &key root)
   "Build a warren file browser rendering into the PROVIDED framebuffer FB (its size
-   is the window's content size) rooted at ROOT (default: the home directory), and
+   is the window's content size) rooted at ROOT (default: the home directory; :PLACES for
+   the places, local and network -- see ADD-PLACE), and
    return (values ON-KEY ON-POINTER DIRTY-P NIL NIL RESIZE-FN) — the glass WM app contract:
 
      ON-KEY     (down keysym) -> ()    forward an RFB key event

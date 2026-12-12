@@ -52,3 +52,31 @@
    top-left of its ~5x9 box."
   (%poly ctx color
          (list (cons x y) (cons (+ x 5) (+ y 4.5)) (cons x (+ y 9)))))
+
+(defparameter +place-color+ '(120 120 128) "A place's glyph: a drive, a server.")
+
+(defun draw-drive (ctx x y &optional (color +place-color+))
+  "A disk drive: a wide slab with a light slot and a status dot."
+  (%poly ctx color
+         (list (cons (+ x 0.5) (+ y 4.5)) (cons (+ x 15.5) (+ y 4.5))
+               (cons (+ x 15.5) (+ y 12.5)) (cons (+ x 0.5) (+ y 12.5))))
+  (%poly ctx '(235 235 240)
+         (list (cons (+ x 2.5) (+ y 9.5)) (cons (+ x 9.5) (+ y 9.5))
+               (cons (+ x 9.5) (+ y 10.5)) (cons (+ x 2.5) (+ y 10.5))))
+  (%poly ctx '(120 220 120)
+         (list (cons (+ x 12) (+ y 9)) (cons (+ x 14) (+ y 9))
+               (cons (+ x 14) (+ y 11)) (cons (+ x 12) (+ y 11)))))
+
+(defun draw-server (ctx x y &optional (color +place-color+))
+  "A server on a network: a screen on a stand."
+  (%poly ctx color
+         (list (cons (+ x 0.5) (+ y 1.5)) (cons (+ x 15.5) (+ y 1.5))
+               (cons (+ x 15.5) (+ y 11.5)) (cons (+ x 0.5) (+ y 11.5))))
+  (%poly ctx '(235 235 240)
+         (list (cons (+ x 2) (+ y 3)) (cons (+ x 14) (+ y 3))
+               (cons (+ x 14) (+ y 10)) (cons (+ x 2) (+ y 10))))
+  (%poly ctx color
+         (list (cons (+ x 6.5) (+ y 11.5)) (cons (+ x 9.5) (+ y 11.5))
+               (cons (+ x 9.5) (+ y 13.5)) (cons (+ x 12.5) (+ y 13.5))
+               (cons (+ x 12.5) (+ y 15)) (cons (+ x 3.5) (+ y 15))
+               (cons (+ x 3.5) (+ y 13.5)) (cons (+ x 6.5) (+ y 13.5)))))

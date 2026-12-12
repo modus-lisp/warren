@@ -15,7 +15,9 @@
 (defstruct entry
   name        ; display string (last path component / file-namestring)
   path        ; the pathname (a directory pathname for dirs)
-  dir-p)      ; T for a subdirectory, NIL for a file
+  dir-p       ; T for a subdirectory, NIL for a file
+  kind        ; NIL a file or folder; :HEADER a section's caption; :LOCAL / :NETWORK a place
+  connect)    ; a place's () -> anything, called (off the lock) before its folder is listed
 
 (defun %dir-display-name (dir)
   "Last path component of a directory pathname, e.g. #p\"/a/b/\" -> \"b\"."
@@ -82,6 +84,57 @@
     (error () (values nil nil))))
 
 ;;; ---------------------------------------------------------------------------
+;;; Places -- the root, as a Finder's sidebar has it: what is on this machine, and
+;;; what is on the network
+;;; ---------------------------------------------------------------------------
+;;; A PLACE is a folder with a name, in one of two sections.  A :NETWORK place (a share,
+;;; say) is somewhere else until it is connected: its CONNECT function, called when it is
+;;; chosen, makes its PATH a folder like any other (a file share is mounted there), and
+;;; from then on warren lists and reads it as one.  Connecting runs on a thread of its
+;;; own, so a server that does not answer shows "Connecting…" instead of a frozen window.
+(defstruct place section name path connect)
+
+(defvar *places* nil
+  "The places the root lists, in the order they were added; NIL means DEFAULT-PLACES.")
+
+(defparameter +section-titles+ '((:local . "Local") (:network . "Network")))
+
+(defun default-places ()
+  "The places of a machine nobody has described: its root and the home folder."
+  (list (make-place :section :local :name "Computer" :path #p"/")
+        (make-place :section :local :name "Home" :path (user-homedir-pathname))))
+
+(defun add-place (section name path &key connect)
+  "Add (or replace, by NAME) a place: SECTION :LOCAL or :NETWORK, NAME as shown, PATH the
+   folder it is, CONNECT NIL or a function of no arguments that makes PATH listable (it
+   signals to say it could not).  Returns NAME."
+  (check-type section (member :local :network))
+  (let ((p (make-place :section section :name name :path (pathname path) :connect connect)))
+    (setf *places* (append (remove name *places* :key #'place-name :test #'string=) (list p))))
+  name)
+
+(defun remove-place (name)
+  (setf *places* (remove name *places* :key #'place-name :test #'string=))
+  nil)
+
+(defun places-entries ()
+  "The root column's rows: each section's caption, then its places."
+  (let ((places (or *places* (default-places))) (rows '()))
+    (dolist (s +section-titles+ (nreverse rows))
+      (let ((in (remove (car s) places :key #'place-section :test-not #'eq)))
+        (when in
+          (push (make-entry :name (cdr s) :kind :header) rows)
+          (dolist (p in)
+            (push (make-entry :name (place-name p) :path (place-path p) :dir-p t
+                              :kind (place-section p) :connect (place-connect p))
+                  rows)))))))
+
+(defun make-places-column ()
+  (make-column :kind :dir :path nil :entries (places-entries)))
+
+(defun entry-selectable-p (entry) (not (eq (entry-kind entry) :header)))
+
+;;; ---------------------------------------------------------------------------
 ;;; Columns
 ;;; ---------------------------------------------------------------------------
 ;;; A :dir column lists PATH's contents.  A :info column is the trailing panel that
@@ -92,6 +145,8 @@
   entries       ; list of ENTRY (:dir only)
   entry         ; the ENTRY being described (:info only)
   (readable t)  ; NIL when the directory could not be read (:dir only)
+  (note nil)    ; a line shown where the rows would be: "Connecting…", why it could not
+  (pending nil) ; a place being connected to (its worker fills this column in)
   (sel nil)     ; selected row index, or NIL
   (scroll 0)    ; vertical scroll offset in px, >= 0
   ;; image-preview cache (:info only): decoded ONCE per selection, since a fresh

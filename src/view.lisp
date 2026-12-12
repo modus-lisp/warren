@@ -59,9 +59,17 @@
   (+ row-top (/ +row-h+ 2d0) (* +text-size+ 0.35d0)))
 
 ;;; ---- drawing ---------------------------------------------------------------
+(defun draw-section-caption (ctx col-x row-top entry)
+  "A section's caption in the places column: small, gray, bold, no icon -- not a row to select."
+  (gesso:set-fill ctx +muted-color+)
+  (gesso:set-font ctx 11d0 :family *font-family* :weight 700)
+  (gesso:fill-text ctx (entry-name entry) (+ col-x +row-pad+) (+ row-top +row-h+ -7)))
+
 (defun draw-row (ctx col-x row-top entry active-p selected-p view-h)
   "One directory row: optional selection fill, icon, name, chevron for dirs."
   (declare (ignore view-h))
+  (when (eq (entry-kind entry) :header)
+    (return-from draw-row (draw-section-caption ctx col-x row-top entry)))
   (let* ((fill (cond ((and selected-p active-p) +sel-active+)
                      (selected-p +sel-inactive+)
                      (t nil)))
@@ -74,9 +82,12 @@
     ;; icon
     (let ((ix (+ col-x +row-pad+)) (iy (+ row-top 4)))
       (if (entry-dir-p entry)
-          (if icon-glyph-color
-              (draw-folder ctx ix iy +white+ +white+)
-              (draw-folder ctx ix iy))
+          (case (entry-kind entry)
+            (:local (if icon-glyph-color (draw-drive ctx ix iy +white+) (draw-drive ctx ix iy)))
+            (:network (if icon-glyph-color (draw-server ctx ix iy +white+) (draw-server ctx ix iy)))
+            (t (if icon-glyph-color
+                   (draw-folder ctx ix iy +white+ +white+)
+                   (draw-folder ctx ix iy))))
           (if icon-glyph-color
               (draw-file ctx ix iy +white+ +white+)
               (draw-file ctx ix iy))))
@@ -103,18 +114,20 @@
     (gesso:begin-path ctx)
     (gesso:rect ctx col-x 0 +col-w+ ch)
     (gesso:clip ctx)
-    (if (column-readable col)
+    (if (and (column-readable col) (not (column-note col)))
         (loop with scroll = (column-scroll col)
               for i from 0 for entry in (column-entries col)
               for row-top = (- (* i +row-h+) scroll)
               when (and (> (+ row-top +row-h+) 0) (< row-top ch))
                 do (draw-row ctx col-x row-top entry active-p
                              (eql (column-sel col) i) view-h))
-        ;; unreadable directory
+        ;; unreadable directory, or a place being connected to / that could not be
         (progn
           (gesso:set-fill ctx +muted-color+)
           (gesso:set-font ctx +text-size+ :family *font-family*)
-          (gesso:fill-text ctx "— unreadable —" (+ col-x +row-pad+) (%baseline 0))))
+          (let ((note (or (column-note col) "— unreadable —")))
+            (gesso:fill-text ctx (fit-text ctx note (- +col-w+ (* 2 +row-pad+)))
+                             (+ col-x +row-pad+) (%baseline 0)))))
     (gesso:restore ctx)))
 
 (defun draw-image-preview (ctx col-x img)
@@ -210,10 +223,10 @@
     (if idx
         (let* ((col (nth idx columns))
                (e (column-selected-entry col)))
-          (cond (e (namestring (entry-path e)))
-                ((eq (column-kind col) :info) (namestring (column-path col)))
-                (t (namestring (column-path col)))))
-        (if columns (namestring (column-path (first columns))) ""))))
+          (cond ((and e (entry-path e)) (namestring (entry-path e)))
+                ((column-path col) (namestring (column-path col)))
+                (t "")))
+        (if (and columns (column-path (first columns))) (namestring (column-path (first columns))) ""))))
 
 (defun draw-view (ctx columns hscroll view-w view-h)
   "Repaint the whole browser into CTX: window backdrop, every visible column with
