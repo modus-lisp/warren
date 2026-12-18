@@ -9,4 +9,4 @@
    ;; places: the root's Local and Network sections
    #:add-place #:remove-place #:*places* #:default-places
    ;; user-tunable
-   #:*show-hidden* #:*preview-fn*))
+   #:*show-hidden* #:*preview-fn* #:*open-fn*))

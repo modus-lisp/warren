@@ -31,8 +31,10 @@ any VNC client, and single-click navigation builds cascading directory columns."
                 :serial t
                 :components ((:file "fs-gate")     ; LIST-DIR's order, flags, unreadable dirs
                              (:file "places-gate")  ; the root's Local / Network places, connecting
+                             (:file "open-gate")    ; *OPEN-FN*: Enter / double-click on a file
                              (:file "cli-test")))) ; bin/warren's arguments, in the image
   ;; Each RUN signals an error on a failure: test-op ignores what PERFORM returns.
   :perform (test-op (o c) (uiop:symbol-call :warren.fs-gate :run)
                           (uiop:symbol-call :warren.places-gate :run)
+                          (uiop:symbol-call :warren.open-gate :run)
                           (uiop:symbol-call :warren.cli-test :run)))

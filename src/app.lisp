@@ -21,7 +21,23 @@
   ;; async image-preview state (see START-PREVIEW): decode runs on a worker thread,
   ;; results land here under the lock.  Both keyed by the file's namestring.
   (preview-cache (make-hash-table :test 'equal))     ; path -> a PV (:ok) or :fail/:too-big
-  (preview-inflight (make-hash-table :test 'equal))) ; path -> T while a worker is decoding it
+  (preview-inflight (make-hash-table :test 'equal)) ; path -> T while a worker is decoding it
+  ;; the last press on a row, for a double-click: (column row . internal-real-time)
+  (last-press nil))
+
+(defvar *open-fn* nil
+  "A function of one argument, a file's pathname, that opens it -- a host's media player, an
+   editor -- or NIL.  Enter or a double-click on a file (not a folder) calls it, after the
+   browser's lock is let go.")
+
+(defparameter +double-click-ms+ 400 "Two presses on one row within this many ms open it.")
+
+(defun open-entry (entry)
+  "ENTRY handed to *OPEN-FN* when it is a file and there is one.  Errors are the host's to
+   report; the browser goes on."
+  (when (and entry *open-fn* (not (entry-dir-p entry)))
+    (handler-case (funcall *open-fn* (entry-path entry))
+      (error (e) (format *error-output* "~&warren: opening ~A: ~A~%" (entry-path entry) e)))))
 
 ;;; ---------------------------------------------------------------------------
 ;;; Horizontal auto-scroll
@@ -257,6 +273,11 @@
   (setf (app-dirty app) t))
 
 (defun on-pointer (app mask x y)
+  (let ((to-open nil))
+    (on-pointer-1 app mask x y (lambda (e) (setf to-open e)))
+    (open-entry to-open)))
+
+(defun on-pointer-1 (app mask x y open)
   (sb-thread:with-mutex ((app-lock app))
     (when (logtest mask 8)  (scroll-under-pointer app x y -1))  ; wheel up
     (when (logtest mask 16) (scroll-under-pointer app x y  1))  ; wheel down
@@ -268,9 +289,24 @@
       (when press-edge
         (multiple-value-bind (ci ri)
             (hit-test (app-columns app) (app-hscroll app) (app-vw app) (app-vh app) x y)
-          (when ci (select-in-column app ci ri)))))))
+          (when ci
+            (let* ((now (get-internal-real-time))
+                   (lp (app-last-press app))
+                   (again (and lp (eql (first lp) ci) (eql (second lp) ri)
+                               (< (* 1000 (- now (cddr lp))) (* +double-click-ms+ internal-time-units-per-second)))))
+              (setf (app-last-press app) (if again nil (list* ci ri now)))
+              (select-in-column app ci ri)
+              ;; a DOUBLE-CLICK on a file: open it (*OPEN-FN*)
+              (when again
+                (let ((col (nth ci (app-columns app))))
+                  (when col (funcall open (column-selected-entry col))))))))))))
 
 (defun on-key (app down keysym)
+  (let ((to-open nil))
+    (on-key-1 app down keysym (lambda (e) (setf to-open e)))
+    (open-entry to-open)))
+
+(defun on-key-1 (app down keysym open)
   (when down
     (sb-thread:with-mutex ((app-lock app))
       (let* ((ai (active-index app))
@@ -288,8 +324,11 @@
              (setf (app-dirty app) t)))
           ((#xff53 #xff0d)              ; Right / Enter — descend into a selected dir
            (let ((e (and acol (column-selected-entry acol))))
-             (when (and e (entry-dir-p e) (< (1+ ai) (length columns)))
-               (move-selection app (1+ ai) 0)))))))))
+             (cond ((and e (entry-dir-p e) (< (1+ ai) (length columns)))
+                    (move-selection app (1+ ai) 0))
+                   ;; Enter on a file: open it (*OPEN-FN*)
+                   ((and e (= keysym #xff0d) (not (entry-dir-p e)))
+                    (funcall open e))))))))))
 
 ;;; ---------------------------------------------------------------------------
 ;;; Pump loop
