@@ -11,7 +11,8 @@
 (defparameter +pathbar-h+ 26 "Bottom path-bar height in px.")
 (defparameter +text-size+ 13d0)
 (defparameter +row-pad+ 10 "Left padding inside a column, in px.")
-(defparameter *font-family* '("Liberation Sans" "DejaVu Sans" "Helvetica" "Arial"))
+(defparameter *font-family* '("Go" "Liberation Sans" "DejaVu Sans" "Helvetica" "Arial")
+  "The desk's own face first.")
 
 ;;; ---- colors ----------------------------------------------------------------
 ;;; the desk's (%LOOK): the columns are panes sunk into the window

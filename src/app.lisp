@@ -220,8 +220,10 @@
 ;;; ---------------------------------------------------------------------------
 (defun repaint-canvas (app)
   "Draw the current model into the gesso context (no framebuffer touch)."
-  (draw-view (app-ctx app) (app-columns app) (app-hscroll app)
-             (app-vw app) (app-vh app)))
+  (let ((scribe:*hinting* (glass:text-hinting))      ; as the desk draws its own text
+        (gesso:*other-font* (lambda (code) (let ((f (glass:other-font))) (and (scribe:font-covers-p f code) f)))))
+    (draw-view (app-ctx app) (app-columns app) (app-hscroll app)
+               (app-vw app) (app-vh app))))
 
 (defun blit (app)
   "Pack the gesso RGB8 canvas into the glass 0x00RRGGBB framebuffer."
