@@ -2,8 +2,15 @@
 ;;;;
 ;;;; No image assets: a folder, a document, and a row chevron, each described as a
 ;;;; path and filled.  All take the context, a top-left (X,Y), and an (r g b) color
-;;;; list so the caller can flip to white for a selected row.
+;;;; list so the caller can give a selected row's its text's.
+;;;;
+;;;; Every colour here and in view.lisp is the desk's, asked of glass by what it is for (GLASS:LOOK) as it is drawn.
 (in-package #:warren)
+
+(defun %look (role)
+  "ROLE's colour in the desk's look, as gesso takes one: (r g b)."
+  (let ((c (glass:look role)))
+    (list (ldb (byte 8 16) c) (ldb (byte 8 8) c) (ldb (byte 8 0) c))))
 
 (defun %poly (ctx color points)
   "Fill the closed polygon POINTS (a list of (x . y)) with COLOR."
@@ -17,11 +24,10 @@
   (gesso:close-path ctx)
   (gesso:fill-path ctx))
 
-(defparameter +folder-color+ '(94 160 240)
-  "Soft macOS folder blue.")
-(defparameter +folder-tab-color+ '(120 178 246))
-(defparameter +file-color+ '(150 150 150))
-(defparameter +file-fold-color+ '(120 120 120))
+(define-symbol-macro +folder-color+ (%look :dim))
+(define-symbol-macro +folder-tab-color+ (%look :soft))
+(define-symbol-macro +file-color+ (%look :edge))
+(define-symbol-macro +file-fold-color+ (%look :dim))
 
 ;;; Icons are designed in a ~16 x 16 box; X,Y is its top-left.
 (defun draw-folder (ctx x y &optional (color +folder-color+) (tab-color +folder-tab-color+))
@@ -47,23 +53,24 @@
            (list (cons (- x1 fold) y0) (cons x1 (+ y0 fold))
                  (cons (- x1 fold) (+ y0 fold))))))
 
-(defun draw-chevron (ctx x y &optional (color '(150 150 150)))
+(defun draw-chevron (ctx x y &optional (color (%look :dim)))
   "A small right-pointing filled triangle (the `descend' affordance).  X,Y is the
    top-left of its ~5x9 box."
   (%poly ctx color
          (list (cons x y) (cons (+ x 5) (+ y 4.5)) (cons x (+ y 9)))))
 
-(defparameter +place-color+ '(120 120 128) "A place's glyph: a drive, a server.")
+;;; a place's glyph: a drive, a server
+(define-symbol-macro +place-color+ (%look :dim))
 
 (defun draw-drive (ctx x y &optional (color +place-color+))
   "A disk drive: a wide slab with a light slot and a status dot."
   (%poly ctx color
          (list (cons (+ x 0.5) (+ y 4.5)) (cons (+ x 15.5) (+ y 4.5))
                (cons (+ x 15.5) (+ y 12.5)) (cons (+ x 0.5) (+ y 12.5))))
-  (%poly ctx '(235 235 240)
+  (%poly ctx (%look :well)
          (list (cons (+ x 2.5) (+ y 9.5)) (cons (+ x 9.5) (+ y 9.5))
                (cons (+ x 9.5) (+ y 10.5)) (cons (+ x 2.5) (+ y 10.5))))
-  (%poly ctx '(120 220 120)
+  (%poly ctx (%look :good)
          (list (cons (+ x 12) (+ y 9)) (cons (+ x 14) (+ y 9))
                (cons (+ x 14) (+ y 11)) (cons (+ x 12) (+ y 11)))))
 
@@ -72,7 +79,7 @@
   (%poly ctx color
          (list (cons (+ x 0.5) (+ y 1.5)) (cons (+ x 15.5) (+ y 1.5))
                (cons (+ x 15.5) (+ y 11.5)) (cons (+ x 0.5) (+ y 11.5))))
-  (%poly ctx '(235 235 240)
+  (%poly ctx (%look :well)
          (list (cons (+ x 2) (+ y 3)) (cons (+ x 14) (+ y 3))
                (cons (+ x 14) (+ y 10)) (cons (+ x 2) (+ y 10))))
   (%poly ctx color

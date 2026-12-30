@@ -14,15 +14,16 @@
 (defparameter *font-family* '("Liberation Sans" "DejaVu Sans" "Helvetica" "Arial"))
 
 ;;; ---- colors ----------------------------------------------------------------
-(defparameter +window-bg+   '(246 246 246))
-(defparameter +column-bg+   '(255 255 255))
-(defparameter +hairline+    '(220 220 220))
-(defparameter +text-color+  '(40 40 40))
-(defparameter +muted-color+ '(150 150 150))
-(defparameter +sel-active+  '(10 132 255) "Blue fill for the selection on the active column.")
-(defparameter +sel-inactive+ '(216 216 216) "Gray fill for a path selection on an inactive column.")
-(defparameter +white+       '(255 255 255))
-(defparameter +pathbar-bg+  '(238 238 238))
+;;; the desk's (%LOOK): the columns are panes sunk into the window
+(define-symbol-macro +window-bg+    (%look :paper))
+(define-symbol-macro +column-bg+    (%look :well))
+(define-symbol-macro +hairline+     (%look :grid))
+(define-symbol-macro +text-color+   (%look :ink))
+(define-symbol-macro +muted-color+  (%look :dim))
+(define-symbol-macro +sel-active+   (%look :sel))      ; the selection, in the column the keys move in
+(define-symbol-macro +sel-inactive+ (%look :head))     ; and the way there, in the columns before it
+(define-symbol-macro +sel-text+     (%look :ink))
+(define-symbol-macro +pathbar-bg+   (%look :paper))
 
 ;;; ---- helpers ---------------------------------------------------------------
 (defun content-height (view-h) (max 0 (- view-h +pathbar-h+)))
@@ -73,9 +74,9 @@
   (let* ((fill (cond ((and selected-p active-p) +sel-active+)
                      (selected-p +sel-inactive+)
                      (t nil)))
-         (white-fg (and selected-p active-p))
-         (fg (if white-fg +white+ +text-color+))
-         (icon-glyph-color (if white-fg +white+ nil)))
+         (chosen (and selected-p active-p))
+         (fg (if chosen +sel-text+ +text-color+))
+         (icon-glyph-color (if chosen +sel-text+ nil)))
     (when fill
       (gesso:set-fill ctx fill)
       (gesso:fill-rect ctx (+ col-x 4) (+ row-top 1) (- +col-w+ 8) (- +row-h+ 2)))
@@ -83,13 +84,13 @@
     (let ((ix (+ col-x +row-pad+)) (iy (+ row-top 4)))
       (if (entry-dir-p entry)
           (case (entry-kind entry)
-            (:local (if icon-glyph-color (draw-drive ctx ix iy +white+) (draw-drive ctx ix iy)))
-            (:network (if icon-glyph-color (draw-server ctx ix iy +white+) (draw-server ctx ix iy)))
+            (:local (if icon-glyph-color (draw-drive ctx ix iy +sel-text+) (draw-drive ctx ix iy)))
+            (:network (if icon-glyph-color (draw-server ctx ix iy +sel-text+) (draw-server ctx ix iy)))
             (t (if icon-glyph-color
-                   (draw-folder ctx ix iy +white+ +white+)
+                   (draw-folder ctx ix iy +sel-text+ +sel-text+)
                    (draw-folder ctx ix iy))))
           (if icon-glyph-color
-              (draw-file ctx ix iy +white+ +white+)
+              (draw-file ctx ix iy +sel-text+ +sel-text+)
               (draw-file ctx ix iy))))
     ;; name
     (let* ((tx (+ col-x +row-pad+ 22))
@@ -101,7 +102,7 @@
     ;; chevron for directories
     (when (entry-dir-p entry)
       (draw-chevron ctx (+ col-x +col-w+ -14) (+ row-top 8)
-                    (if white-fg +white+ +muted-color+)))))
+                    (if chosen +sel-text+ +muted-color+)))))
 
 (defun draw-dir-column (ctx col col-x active-p view-h)
   "Draw a :dir column's background, rows (clipped + scrolled), and its selection."
@@ -159,7 +160,7 @@
   "A light placeholder shown while an image preview decodes on the worker thread —
    so selecting a big image never blocks the pump; the real thumbnail pops in later."
   (let* ((bx (+ col-x 16)) (by 16) (bw +preview-box-w+) (bh +preview-box-h+))
-    (gesso:set-fill ctx '(238 238 238))
+    (gesso:set-fill ctx (%look :head))
     (gesso:fill-rect ctx bx by bw bh)
     (gesso:set-fill ctx +hairline+)
     (gesso:fill-rect ctx bx by bw 1) (gesso:fill-rect ctx bx (+ by bh -1) bw 1)
@@ -251,7 +252,7 @@
       (gesso:fill-rect ctx 0 y view-w +pathbar-h+)
       (gesso:set-fill ctx +hairline+)
       (gesso:fill-rect ctx 0 y view-w 1)
-      (gesso:set-fill ctx '(90 90 90))
+      (gesso:set-fill ctx (%look :soft))
       (gesso:set-font ctx 11d0 :family *font-family*)
       (gesso:fill-text ctx (fit-text ctx (current-path-string columns) (- view-w 20))
                        10 (+ y (/ +pathbar-h+ 2d0) 3.5d0)))))
