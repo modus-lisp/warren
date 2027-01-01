@@ -28,8 +28,9 @@
 
 (defun names (col) (mapcar #'entry-name (column-entries col)))
 
-(defun wait-for (app pred &optional (seconds 5))
-  "Poll PRED (of the app, under its lock) until true or SECONDS pass."
+(defun wait-for (app pred &optional (seconds 60))
+  "Poll PRED (of the app, under its lock) until true or SECONDS pass: many, as a loaded machine has
+   taken more than five to run the worker."
   (loop repeat (* seconds 50)
         when (sb-thread:with-mutex ((app-lock app)) (funcall pred app)) do (return t)
         do (sleep 0.02)))
